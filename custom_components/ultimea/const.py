@@ -40,6 +40,7 @@ CONF_TRANSPORT = "transport"
 CONF_KEEP_CONNECTED = "keep_connected"
 CONF_DISCONNECT_DELAY = "disconnect_delay"
 CONF_VOLUME_MAX = "volume_max"
+CONF_EARC_TV = "earc_tv_entity"
 CONF_HEARTBEAT_INTERVAL = "heartbeat_interval"
 
 DEFAULT_KEEP_CONNECTED = True

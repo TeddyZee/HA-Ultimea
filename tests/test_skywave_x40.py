@@ -62,7 +62,21 @@ def test_x40_status_entities_and_unknown_source_readback(code):
         await code.sensor.async_setup_entry(None, entry, sensors.extend)
         await code.binary_sensor.async_setup_entry(None, entry, binary.extend)
         observed = {s._feature: s for s in sensors if hasattr(s, "_feature")}
-        assert set(observed) == {c.Feature.VOLUME, c.Feature.SOURCE, c.Feature.SOUND_MODE}
+        assert set(observed) == {
+            c.Feature.VOLUME, c.Feature.SOURCE, c.Feature.SOUND_MODE,
+            c.Feature.BRIGHTNESS, c.Feature.SCREEN_TIMEOUT, c.Feature.PROMPT_SOUND,
+            c.Feature.AUTO_STANDBY,
+        }
+        dev.state.brightness = c.Brightness.MEDIUM
+        dev.state.screen_timeout = c.ScreenTimeout.SECONDS_30
+        dev.state.prompt_sound = c.PromptSound.MEDIUM
+        dev.state.standby_minutes = 15
+        assert observed[c.Feature.BRIGHTNESS].native_value == "medium"
+        assert observed[c.Feature.SCREEN_TIMEOUT].native_value == "30_seconds"
+        assert observed[c.Feature.PROMPT_SOUND].native_value == "medium"
+        assert observed[c.Feature.AUTO_STANDBY].native_value == 15
+        dev.state.brightness = None
+        assert observed[c.Feature.BRIGHTNESS].native_value is None
         assert observed[c.Feature.VOLUME].native_value == EVIDENCE["raw_volume"]
         assert getattr(observed[c.Feature.VOLUME], "_attr_native_unit_of_measurement", None) is None
         assert observed[c.Feature.SOURCE].native_value == "eARC"
@@ -107,5 +121,52 @@ def test_x40_direct_setters_rejected_before_ble_io(code):
         with pytest.raises(code.device.UltimeaCommandError):
             await dev.async_set_eq_band(0, 0)
         assert not peer.trace
+
+    asyncio.run(run())
+
+
+def test_optional_earc_bridge_only_with_confirmed_active_path(code):
+    from unittest.mock import AsyncMock
+
+    async def run():
+        dev, peer = device_with_peer(code, model=EVIDENCE["model"])
+        flags = code.media_player.MediaPlayerEntityFeature
+        target = "media_player.test_tv"
+        state = SimpleNamespace(state="on", attributes={
+            "sound_output": "external_arc",
+            "supported_features": int(flags.VOLUME_STEP | flags.VOLUME_MUTE | flags.VOLUME_SET),
+        })
+        service = AsyncMock()
+        dev.hass = SimpleNamespace(states=SimpleNamespace(get=lambda entity: state if entity == target else None),
+                                   services=SimpleNamespace(async_call=service))
+        dev.state.source = code.const.Source.EARC
+        player = code.media_player.UltimeaMediaPlayer(dev, None, target)
+        assert not code.media_player.UltimeaMediaPlayer(dev, None).supported_features
+        assert player.supported_features == flags.VOLUME_STEP | flags.VOLUME_MUTE
+        await player.async_volume_down()
+        service.assert_awaited_with("media_player", "volume_down", {"entity_id": target}, blocking=True)
+        await player.async_volume_up()
+        await player.async_mute_volume(True)
+        service.assert_awaited_with("media_player", "volume_mute", {"entity_id": target, "is_volume_muted": True}, blocking=True)
+        assert not peer.trace
+        buttons = []
+        entry = SimpleNamespace(runtime_data=SimpleNamespace(device=dev), options={code.const.CONF_EARC_TV: target})
+        await code.button.async_setup_entry(None, entry, buttons.extend)
+        assert len(buttons) == 3
+        dev.state.muted = False
+        await buttons[2].async_press()
+        service.assert_awaited_with("media_player", "volume_mute", {"entity_id": target, "is_volume_muted": True}, blocking=True)
+        before = service.await_count
+        dev.state.source = code.const.Source.BLUETOOTH
+        assert not player.supported_features
+        assert not any(b.available for b in buttons)
+        with pytest.raises(code.media_player.HomeAssistantError):
+            await player.async_volume_up()
+        dev.state.source = code.const.Source.EARC
+        state.attributes["sound_output"] = "tv_speaker"
+        assert not player.supported_features
+        with pytest.raises(code.media_player.HomeAssistantError):
+            await player.async_mute_volume(False)
+        assert service.await_count == before and not peer.trace
 
     asyncio.run(run())

@@ -5,7 +5,9 @@
       "user": {
         "title": "ULTIMEA-Soundbar hinzufügen",
         "description": "Wähle eine gefundene ULTIMEA-Bluetooth-Soundbar aus oder gib ihre BLE-Adresse ein. Bei der Einrichtung werden Protokoll und sicher abfragbare Funktionen automatisch erkannt.",
-        "data": {"address": "Bluetooth-Adresse"}
+        "data": {
+          "address": "Bluetooth-Adresse"
+        }
       },
       "bluetooth_confirm": {
         "title": "{name} hinzufügen",
@@ -30,22 +32,148 @@
           "keep_connected": "Bluetooth-Verbindung offen halten",
           "disconnect_delay": "Trennverzögerung im Bedarfsmodus (Sekunden)",
           "volume_max": "Maximale Protokoll-Lautstärke",
-          "heartbeat_interval": "Heartbeat-Intervall bei Nichtverfügbarkeit (Sekunden)"
+          "heartbeat_interval": "Heartbeat-Intervall bei Nichtverfügbarkeit (Sekunden)",
+          "earc_tv_entity": "Fernseher für eARC-Steuerung (optionale Entitäts-ID)"
         }
       }
+    },
+    "error": {
+      "invalid_earc_tv": "Bitte eine existierende TV-Medienplayer-Entität angeben."
     }
   },
   "entity": {
     "select": {
-      "display_brightness": {"name": "Displayhelligkeit", "state": {"dim": "Gedimmt", "low": "Niedrig", "medium": "Mittel", "normal": "Normal", "high": "Hoch"}},
-      "screen_timeout": {"name": "Display-Abschaltung", "state": {"never": "Nie", "5_seconds": "5 Sekunden", "30_seconds": "30 Sekunden", "60_seconds": "60 Sekunden"}},
-      "prompt_sound": {"name": "Bestätigungston", "state": {"none": "Aus", "low": "Leise", "medium": "Mittel", "high": "Laut"}},
-      "auto_standby": {"name": "Automatischer Standby", "state": {"never": "Nie", "15_minutes": "15 Minuten", "30_minutes": "30 Minuten", "60_minutes": "60 Minuten", "4_hours": "4 Stunden", "8_hours": "8 Stunden", "12_hours": "12 Stunden", "24_hours": "24 Stunden", "48_hours": "48 Stunden"}}
+      "display_brightness": {
+        "name": "Displayhelligkeit",
+        "state": {
+          "dim": "Gedimmt",
+          "low": "Niedrig",
+          "medium": "Mittel",
+          "normal": "Normal",
+          "high": "Hoch"
+        }
+      },
+      "screen_timeout": {
+        "name": "Display-Abschaltung",
+        "state": {
+          "never": "Nie",
+          "5_seconds": "5 Sekunden",
+          "30_seconds": "30 Sekunden",
+          "60_seconds": "60 Sekunden"
+        }
+      },
+      "prompt_sound": {
+        "name": "Bestätigungston",
+        "state": {
+          "none": "Aus",
+          "low": "Leise",
+          "medium": "Mittel",
+          "high": "Laut"
+        }
+      },
+      "auto_standby": {
+        "name": "Automatischer Standby",
+        "state": {
+          "never": "Nie",
+          "15_minutes": "15 Minuten",
+          "30_minutes": "30 Minuten",
+          "60_minutes": "60 Minuten",
+          "4_hours": "4 Stunden",
+          "8_hours": "8 Stunden",
+          "12_hours": "12 Stunden",
+          "24_hours": "24 Stunden",
+          "48_hours": "48 Stunden"
+        }
+      }
     },
-    "number": {"equalizer_band": {"name": "EQ {frequency}"}},
-    "switch": {"xupmix": {"name": "X-Upmix"}},
-    "binary_sensor": {"observed_mute": {"name": "Stummgeschaltet (nur lesen)"}},
-    "sensor": {"capabilities": {"name": "Funktionen"}, "style_band": {"name": "Klangstil {frequency}"}, "observed_volume": {"name": "Lautstärke (nur lesen)"}, "observed_source": {"name": "Eingang (nur lesen)"}, "observed_sound_mode": {"name": "Klangmodus (nur lesen)"}},
-    "button": {"style_reset": {"name": "Klangstil zurücksetzen"}, "style_bass": {"name": "Klangstil Bass"}, "style_rock": {"name": "Klangstil Rock"}, "style_pop": {"name": "Klangstil Pop"}, "style_classical": {"name": "Klangstil Klassik"}}
+    "number": {
+      "equalizer_band": {
+        "name": "EQ {frequency}"
+      }
+    },
+    "switch": {
+      "xupmix": {
+        "name": "X-Upmix"
+      }
+    },
+    "binary_sensor": {
+      "observed_mute": {
+        "name": "Stummgeschaltet (nur lesen)"
+      }
+    },
+    "sensor": {
+      "capabilities": {
+        "name": "Funktionen"
+      },
+      "style_band": {
+        "name": "Klangstil {frequency}"
+      },
+      "observed_volume": {
+        "name": "Lautstärke (nur lesen)"
+      },
+      "observed_source": {
+        "name": "Eingang (nur lesen)"
+      },
+      "observed_sound_mode": {
+        "name": "Klangmodus (nur lesen)"
+      },
+      "observed_brightness": {
+        "name": "Displayhelligkeit",
+        "state": {
+          "dim": "Gedimmt",
+          "low": "Niedrig",
+          "medium": "Mittel",
+          "normal": "Normal",
+          "high": "Hoch"
+        }
+      },
+      "observed_screen_timeout": {
+        "name": "Display-Abschaltung",
+        "state": {
+          "never": "Nie",
+          "5_seconds": "5 Sekunden",
+          "30_seconds": "30 Sekunden",
+          "60_seconds": "60 Sekunden"
+        }
+      },
+      "observed_prompt_sound": {
+        "name": "Bestätigungston",
+        "state": {
+          "none": "Aus",
+          "low": "Leise",
+          "medium": "Mittel",
+          "high": "Laut"
+        }
+      },
+      "observed_auto_standby": {
+        "name": "Automatischer Standby"
+      }
+    },
+    "button": {
+      "style_reset": {
+        "name": "Klangstil zurücksetzen"
+      },
+      "style_bass": {
+        "name": "Klangstil Bass"
+      },
+      "style_rock": {
+        "name": "Klangstil Rock"
+      },
+      "style_pop": {
+        "name": "Klangstil Pop"
+      },
+      "style_classical": {
+        "name": "Klangstil Klassik"
+      },
+      "earc_volume_up": {
+        "name": "Lauter (eARC)"
+      },
+      "earc_volume_down": {
+        "name": "Leiser (eARC)"
+      },
+      "earc_volume_mute": {
+        "name": "Stumm umschalten (eARC)"
+      }
+    }
   }
 }

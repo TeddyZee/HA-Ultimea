@@ -54,7 +54,7 @@ def code(monkeypatch):
     module('homeassistant.helpers.entity', Entity=Entity)
     module('homeassistant.helpers.entity_platform', AddConfigEntryEntitiesCallback=object)
     module('homeassistant.helpers.device_registry', CONNECTION_BLUETOOTH='bluetooth', DeviceInfo=dict)
-    module('homeassistant.components.sensor', SensorEntity=type('SensorEntity', (Entity,), {}))
+    module('homeassistant.components.sensor', SensorEntity=type('SensorEntity', (Entity,), {}), SensorDeviceClass=SimpleNamespace(ENUM='enum'))
     module('homeassistant.components.binary_sensor', BinarySensorEntity=type('BinarySensorEntity', (Entity,), {}))
     module('homeassistant.components.button', ButtonEntity=type('ButtonEntity', (Entity,), {}))
     module('homeassistant.components.number', NumberEntity=type('NumberEntity', (Entity,), {}),

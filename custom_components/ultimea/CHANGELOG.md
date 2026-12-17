@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 
 The project uses calendar versioning for public releases: `YYYY.MM.DD` with patch suffixes when needed.
 
+## 2026.12.17b2
+
+- Skywave X40 fork beta: expose decoded display brightness, display timeout, prompt sound and standby minutes.
+- Optional eARC TV proxy: hardware-confirmed relative volume and mute via LG external ARC, gated by current soundbar and TV state. No guessed BLE SET commands.
+- Preserve all previous entity IDs and other model mappings.
+
+## 2026.12.17b1
+
+- Skywave X40 V18: dedicated read-only profile with owner-confirmed eARC and Bluetooth source readback.
+
 ## 2026.12.16b1
 
 ### Fixed

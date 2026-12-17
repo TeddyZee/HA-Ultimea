@@ -299,7 +299,7 @@ The [V17 diagnostic](https://github.com/Chreece/HA-Ultimea/issues/46#issuecommen
 
 The owner connected the X40 (not F40) with the common `8D11/8D22` transport and protocol v1. The decoded diagnostic reported power, mute, volume (raw 11), sound mode (raw 1), display brightness, screen timeout, prompt sound and standby time. In live testing the owner selected eARC (`raw_source=0x10`, 16) and Bluetooth (`raw_source=0x02`, 2). The evidence fixture records decoded diagnostic values and owner-confirmed input selections, **not** captured official-app writes or confirmed command-group differences. Only these observed source values are decoded; unknown source values clear the displayed input. The readback mapping is deliberately separate from outgoing CONTROL source values.
 
-No X40-specific write bytes or volume maximum have been verified. This profile exposes read-only status sensors (raw volume without an assumed percentage unit, input, sound mode and mute), retains the existing common sound-mode decoder, and enables no SET commands, wake, EQ, or X-Upmix. The F40 profile is not inherited. Keep other input mappings and writes disabled until labelled device evidence is available. See [issue #54](https://github.com/Chreece/HA-Ultimea/issues/54) and [BLE capture instructions](BLE_CAPTURE.md).
+No X40-specific write bytes or volume maximum have been verified. This profile exposes read-only status sensors (raw volume without an assumed percentage unit, input, sound mode, mute, display brightness, display timeout, prompt sound and standby minutes), retains the existing common sound-mode decoder, and enables no SET commands, wake, EQ, or X-Upmix. The F40 profile is not inherited. Keep other input mappings and writes disabled until labelled device evidence is available. See [issue #54](https://github.com/Chreece/HA-Ultimea/issues/54) and [BLE capture instructions](BLE_CAPTURE.md).
 
 ## Skywave F40 (issue #47)
 
@@ -385,3 +385,13 @@ The integration keeps the raw bytes and also exposes the recovered semantic name
 - Unknown INFO `0B/10/11/12`
 
 These remain unimplemented because the D80 BLE state/control path has not been proven sufficiently to create reliable Home Assistant entities.
+
+
+### X40 optional eARC control (fork test 2026.12.17b2)
+
+Owner hardware testing with an LG webOS television using external ARC output confirmed
+relative volume down/up (raw X40 11 → 10 → 11) and mute/unmute (both reported
+by the X40 BLE status), without BLE CONTROL/SET packets. An opt-in TV media-player
+entity in options enables volume step and mute controls only while both the X40
+and the selected TV report an active eARC path. No absolute volume, source,
+power or EQ writes are inferred. TV selection stays local to the config entry.

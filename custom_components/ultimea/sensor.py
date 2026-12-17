@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import UltimeaRuntimeData
-from .const import ABILITY_FIELD_NAMES, ABILITY_INTEGER_FIELDS, Feature, SoundMode
+from .const import ABILITY_FIELD_NAMES, ABILITY_INTEGER_FIELDS, Brightness, Feature, PromptSound, ScreenTimeout, SoundMode
 from .entity import UltimeaEntity
 from .eq_style import identify_style_preset
 from .protocol import EQ_FREQUENCIES_HZ, EQ_STYLE_PROFILE
@@ -26,6 +26,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         entities.extend(
             UltimeaObservedStateSensor(runtime.device, feature)
             for feature in (Feature.VOLUME, Feature.SOURCE, Feature.SOUND_MODE)
+            if runtime.device.supports(feature)
+        )
+    if profile_for_model(runtime.device.identity.model).key == "skywave_x40":
+        entities.extend(
+            UltimeaObservedStateSensor(runtime.device, feature)
+            for feature in (Feature.BRIGHTNESS, Feature.SCREEN_TIMEOUT, Feature.PROMPT_SOUND, Feature.AUTO_STANDBY)
             if runtime.device.supports(feature)
         )
     async_add_entities(entities)
@@ -78,6 +84,10 @@ class UltimeaObservedStateSensor(UltimeaEntity, SensorEntity):
         Feature.VOLUME: ("observed_volume", "mdi:volume-high"),
         Feature.SOURCE: ("observed_source", "mdi:audio-input-stereo-minijack"),
         Feature.SOUND_MODE: ("observed_sound_mode", "mdi:equalizer"),
+        Feature.BRIGHTNESS: ("observed_brightness", "mdi:brightness-6"),
+        Feature.SCREEN_TIMEOUT: ("observed_screen_timeout", "mdi:timer-outline"),
+        Feature.PROMPT_SOUND: ("observed_prompt_sound", "mdi:message-badge-outline"),
+        Feature.AUTO_STANDBY: ("observed_auto_standby", "mdi:power-sleep"),
     }
 
     def __init__(self, device, feature: Feature) -> None:
@@ -87,6 +97,16 @@ class UltimeaObservedStateSensor(UltimeaEntity, SensorEntity):
         self._attr_unique_id = (
             f"{device.identity.serial or device.address}_observed_{feature.value}"
         )
+        enum_type = {
+            Feature.BRIGHTNESS: Brightness,
+            Feature.SCREEN_TIMEOUT: ScreenTimeout,
+            Feature.PROMPT_SOUND: PromptSound,
+        }.get(feature)
+        if enum_type is not None:
+            self._attr_device_class = SensorDeviceClass.ENUM
+            self._attr_options = [option.value for option in enum_type]
+        elif feature is Feature.AUTO_STANDBY:
+            self._attr_native_unit_of_measurement = "min"
         if (
             feature is Feature.VOLUME
             and profile_for_model(device.identity.model).key == "aura_a40"
@@ -105,6 +125,11 @@ class UltimeaObservedStateSensor(UltimeaEntity, SensorEntity):
                 source_name_for_model(self.device.identity.model, source)
                 if source is not None else None
             )
+        if self._feature is Feature.AUTO_STANDBY:
+            return self.device.state.standby_minutes
+        if self._feature in (Feature.BRIGHTNESS, Feature.SCREEN_TIMEOUT, Feature.PROMPT_SOUND):
+            value = getattr(self.device.state, self._feature.value)
+            return value.value if value is not None else None
         mode = self.device.state.sound_mode
         if mode is SoundMode.CUSTOM:
             return "Custom EQ"

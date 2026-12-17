@@ -16,6 +16,7 @@ from .const import (
     CONF_CAPABILITIES,
     CONF_DISCONNECT_DELAY,
     CONF_FIRMWARE,
+    CONF_EARC_TV,
     CONF_KEEP_CONNECTED,
     CONF_HEARTBEAT_INTERVAL,
     CONF_MODEL,
@@ -39,7 +40,7 @@ from .device import (
     async_probe_device,
 )
 
-from .profiles import default_volume_max_for_model
+from .profiles import SKYWAVE_X40_MODEL, default_volume_max_for_model
 
 _FAMILY_PREFIXES = ("poseidon", "apollo", "nova", "aura", "solo", "skywave")
 
@@ -231,8 +232,20 @@ class UltimeaOptionsFlow(OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        is_x40 = self.config_entry.data.get(CONF_MODEL) == SKYWAVE_X40_MODEL
+        errors = {}
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            tv = str(user_input.get(CONF_EARC_TV, "")).strip()
+            if tv and (not is_x40 or not tv.startswith("media_player.") or
+                       self.hass.states.get(tv) is None):
+                errors[CONF_EARC_TV] = "invalid_earc_tv"
+            else:
+                user_input = dict(user_input)
+                if tv:
+                    user_input[CONF_EARC_TV] = tv
+                else:
+                    user_input.pop(CONF_EARC_TV, None)
+                return self.async_create_entry(title="", data=user_input)
 
         options = self.config_entry.options
         return self.async_show_form(
@@ -251,10 +264,12 @@ class UltimeaOptionsFlow(OptionsFlow):
                         CONF_VOLUME_MAX,
                         default=options.get(CONF_VOLUME_MAX, default_volume_max_for_model(self.config_entry.data.get(CONF_MODEL))),
                     ): vol.All(vol.Coerce(int), vol.Range(min=10, max=255)),
+                    **({vol.Optional(CONF_EARC_TV, default=options.get(CONF_EARC_TV, "")): str} if is_x40 else {}),
                     vol.Required(
                         CONF_HEARTBEAT_INTERVAL,
                         default=options.get(CONF_HEARTBEAT_INTERVAL, DEFAULT_HEARTBEAT_INTERVAL),
                     ): vol.All(vol.Coerce(int), vol.Range(min=10, max=300)),
                 }
             ),
+            errors=errors,
         )

@@ -1,0 +1,15 @@
+{
+  "source_issue": "https://github.com/Chreece/HA-Ultimea/issues/54",
+  "model": "Skywave X40",
+  "firmware": "V18",
+  "protocol_version": 1,
+  "transport": "common_8d11_8d22",
+  "raw_ability_flags": [0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  "readable_features": ["power", "mute", "volume", "source", "sound_mode", "brightness", "screen_timeout", "prompt_sound", "auto_standby"],
+  "observed_sources": {"16": "earc", "2": "bluetooth"},
+  "raw_volume": 11,
+  "raw_sound_mode": 1,
+  "muted": false,
+  "power": true,
+  "notes": "Decoded diagnostics and owner-confirmed input selections, not captured wire frames or write commands."
+}

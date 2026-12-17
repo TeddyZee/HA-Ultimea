@@ -75,6 +75,7 @@ POSEIDON_M100_MODEL = "Poseidon M100"
 POSEIDON_M20_PRO_MODEL = "Poseidon M20 Pro"
 APOLLO_S40_PRO_MODEL = "Apollo S40 Pro"
 SKYWAVE_F40_MODEL = "Skywave F40"
+SKYWAVE_X40_MODEL = "Skywave X40"
 POSEIDON_D70_MODEL = "Poseidon D70"
 POSEIDON_M60_MODEL = "Poseidon M60"
 AURA_A40_MODEL = "Aura A40"
@@ -285,6 +286,9 @@ class UltimeaModelProfile:
     wire_features: Mapping[Feature, FeatureWireSpec] = field(default_factory=dict)
     source_control_values: Mapping[Source, int] = field(default_factory=dict)
     source_info_values: Mapping[int, Source] = field(default_factory=dict)
+    # Read-only source notification mapping, distinct from outgoing setters.
+    # None preserves the existing protocol-wide fallback for older profiles.
+    source_push_values: Mapping[int, Source] | None = None
     source_names: Mapping[Source, str] = field(default_factory=dict)
     sound_mode_values: Mapping[SoundMode, int] = field(default_factory=dict)
     sound_mode_read_values: Mapping[int, SoundMode] = field(default_factory=dict)
@@ -516,6 +520,28 @@ F40_PROFILE = UltimeaModelProfile(
     power_off_disconnect_fallback=False,
 )
 
+# Issue #54: X40 V18 reports common v1 state data. The owner confirmed
+# the selected eARC and Bluetooth inputs against these raw status values.
+# No X40 CONTROL/SET frame has been captured: do not inherit F40 setters.
+X40_OBSERVED_SOURCE_VALUES: Mapping[int, Source] = {
+    0x10: Source.EARC,
+    0x02: Source.BLUETOOTH,
+}
+X40_PROFILE = UltimeaModelProfile(
+    key="skywave_x40",
+    verified=False,
+    confirmed_read_features=frozenset({
+        Feature.POWER, Feature.MUTE, Feature.VOLUME, Feature.SOURCE,
+        Feature.SOUND_MODE, Feature.BRIGHTNESS, Feature.SCREEN_TIMEOUT,
+        Feature.PROMPT_SOUND, Feature.AUTO_STANDBY,
+    }),
+    observed_state_sensors=True,
+    source_info_values=X40_OBSERVED_SOURCE_VALUES,
+    source_push_values=X40_OBSERVED_SOURCE_VALUES,
+    power_on_supported=False,
+    power_off_disconnect_fallback=False,
+)
+
 GENERIC_COMMON_PROFILE = UltimeaModelProfile(key="generic_common", verified=False)
 
 
@@ -535,6 +561,8 @@ def profile_for_model(model: str | None) -> UltimeaModelProfile:
         return M60_PROFILE
     if normalized == SKYWAVE_F40_MODEL.casefold():
         return F40_PROFILE
+    if normalized == SKYWAVE_X40_MODEL.casefold():
+        return X40_PROFILE
     if normalized == APOLLO_S40_PRO_MODEL.casefold():
         return APOLLO_S40_PRO_PROFILE
     if normalized == POSEIDON_M20_PRO_MODEL.casefold():
@@ -592,6 +620,8 @@ def decode_source_value(
         return INFO_VALUE_TO_SOURCE.get(value)
     if profile is F40_PROFILE and value == 0:
         return Source.EARC
+    if profile.source_push_values is not None:
+        return profile.source_push_values.get(value)
     if profile.source_control_values:
         return profile.decode_control_source(value)
     return VALUE_TO_SOURCE.get(value)

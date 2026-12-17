@@ -452,7 +452,15 @@ class UltimeaDevice(BaseUltimeaDevice):
                         raise UltimeaCommandError(str(err)) from err
 
     def _handle_control_frame(self, frame: UltimeaFrame) -> bool:
-        if profile_for_model(self.identity.model) is F40_PROFILE:
+        profile = profile_for_model(self.identity.model)
+        if profile.source_push_values is not None and frame.command == CMD_SOURCE and len(frame.data) == 1:
+            self.state.raw_source = frame.data[0]
+            # Unknown source notifications must clear a stale displayed input.
+            self.state.source = decode_source_value(self.identity.model, frame.data[0], info=False)
+            if self.state.source is not Source.BLUETOOTH:
+                self.state.bluetooth_playing = None
+            return True
+        if profile is F40_PROFILE:
             if frame.command == F40_CMD_PLAYBACK:
                 if self.bluetooth_playback_available and frame.data in (b"\x02\x01", b"\x02\x02"):
                     self.state.bluetooth_playing = frame.data[1] == 1

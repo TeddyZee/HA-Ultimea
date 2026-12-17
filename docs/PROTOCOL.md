@@ -387,11 +387,10 @@ The integration keeps the raw bytes and also exposes the recovered semantic name
 These remain unimplemented because the D80 BLE state/control path has not been proven sufficiently to create reliable Home Assistant entities.
 
 
-### X40 optional eARC control (fork test 2026.12.17b2)
+### X40 local remote observation (fork beta 2026.12.17b3)
 
-Owner hardware testing with an LG webOS television using external ARC output confirmed
-relative volume down/up (raw X40 11 → 10 → 11) and mute/unmute (both reported
-by the X40 BLE status), without BLE CONTROL/SET packets. An opt-in TV media-player
-entity in options enables volume step and mute controls only while both the X40
-and the selected TV report an active eARC path. No absolute volume, source,
-power or EQ writes are inferred. TV selection stays local to the config entry.
+Debug logging records only unsolicited, single-byte volume, mute, source
+and sound-mode CONTROL notifications on the exact X40 model. This allows
+labelled physical-remote A/B/A observations before a limited direct BLE
+write trial. Notifications are evidence for state reporting, not proof of
+an outgoing setter. No TV proxy or unverified BLE writes are enabled.

@@ -125,48 +125,18 @@ def test_x40_direct_setters_rejected_before_ble_io(code):
     asyncio.run(run())
 
 
-def test_optional_earc_bridge_only_with_confirmed_active_path(code):
-    from unittest.mock import AsyncMock
 
-    async def run():
-        dev, peer = device_with_peer(code, model=EVIDENCE["model"])
-        flags = code.media_player.MediaPlayerEntityFeature
-        target = "media_player.test_tv"
-        state = SimpleNamespace(state="on", attributes={
-            "sound_output": "external_arc",
-            "supported_features": int(flags.VOLUME_STEP | flags.VOLUME_MUTE | flags.VOLUME_SET),
-        })
-        service = AsyncMock()
-        dev.hass = SimpleNamespace(states=SimpleNamespace(get=lambda entity: state if entity == target else None),
-                                   services=SimpleNamespace(async_call=service))
-        dev.state.source = code.const.Source.EARC
-        player = code.media_player.UltimeaMediaPlayer(dev, None, target)
-        assert not code.media_player.UltimeaMediaPlayer(dev, None).supported_features
-        assert player.supported_features == flags.VOLUME_STEP | flags.VOLUME_MUTE
-        await player.async_volume_down()
-        service.assert_awaited_with("media_player", "volume_down", {"entity_id": target}, blocking=True)
-        await player.async_volume_up()
-        await player.async_mute_volume(True)
-        service.assert_awaited_with("media_player", "volume_mute", {"entity_id": target, "is_volume_muted": True}, blocking=True)
+def test_x40_local_remote_capture_is_sanitized_and_read_only(code):
+    from unittest.mock import patch
+    dev, peer = device_with_peer(code, model=EVIDENCE["model"])
+    c = code.const
+    with patch.object(code.device._LOGGER, "debug") as log:
+        peer.rx(c.GROUP_CONTROL, c.CMD_VOLUME, b"\x0a")
+        log.assert_called_with("X40 local control push %02x:%02x payload=%s", 2, c.CMD_VOLUME, "0a")
+        assert dev.state.raw_volume == 10
+        log.reset_mock()
+        peer.rx(c.GROUP_CAPABILITIES, 1, b"\x12\x34")
+        peer.rx(c.GROUP_CONTROL, 0x0F, b"\x01")
+        peer.rx(c.GROUP_CONTROL, c.CMD_VOLUME, b"\x01\x02")
+        log.assert_not_called()
         assert not peer.trace
-        buttons = []
-        entry = SimpleNamespace(runtime_data=SimpleNamespace(device=dev), options={code.const.CONF_EARC_TV: target})
-        await code.button.async_setup_entry(None, entry, buttons.extend)
-        assert len(buttons) == 3
-        dev.state.muted = False
-        await buttons[2].async_press()
-        service.assert_awaited_with("media_player", "volume_mute", {"entity_id": target, "is_volume_muted": True}, blocking=True)
-        before = service.await_count
-        dev.state.source = code.const.Source.BLUETOOTH
-        assert not player.supported_features
-        assert not any(b.available for b in buttons)
-        with pytest.raises(code.media_player.HomeAssistantError):
-            await player.async_volume_up()
-        dev.state.source = code.const.Source.EARC
-        state.attributes["sound_output"] = "tv_speaker"
-        assert not player.supported_features
-        with pytest.raises(code.media_player.HomeAssistantError):
-            await player.async_mute_volume(False)
-        assert service.await_count == before and not peer.trace
-
-    asyncio.run(run())

@@ -32,13 +32,9 @@
           "keep_connected": "Keep Bluetooth connection open",
           "disconnect_delay": "On-demand disconnect delay (seconds)",
           "volume_max": "Maximum protocol volume",
-          "heartbeat_interval": "Unavailable heartbeat interval (seconds)",
-          "earc_tv_entity": "TV for eARC control (optional entity ID)"
+          "heartbeat_interval": "Unavailable heartbeat interval (seconds)"
         }
       }
-    },
-    "error": {
-      "invalid_earc_tv": "Enter an existing TV media player entity ID."
     }
   },
   "entity": {
@@ -164,15 +160,6 @@
       },
       "style_classical": {
         "name": "Style Classical"
-      },
-      "earc_volume_up": {
-        "name": "Volume up (eARC)"
-      },
-      "earc_volume_down": {
-        "name": "Volume down (eARC)"
-      },
-      "earc_volume_mute": {
-        "name": "Toggle mute (eARC)"
       }
     }
   }

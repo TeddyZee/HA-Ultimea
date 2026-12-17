@@ -32,13 +32,9 @@
           "keep_connected": "Bluetooth-Verbindung offen halten",
           "disconnect_delay": "Trennverzögerung im Bedarfsmodus (Sekunden)",
           "volume_max": "Maximale Protokoll-Lautstärke",
-          "heartbeat_interval": "Heartbeat-Intervall bei Nichtverfügbarkeit (Sekunden)",
-          "earc_tv_entity": "Fernseher für eARC-Steuerung (optionale Entitäts-ID)"
+          "heartbeat_interval": "Heartbeat-Intervall bei Nichtverfügbarkeit (Sekunden)"
         }
       }
-    },
-    "error": {
-      "invalid_earc_tv": "Bitte eine existierende TV-Medienplayer-Entität angeben."
     }
   },
   "entity": {
@@ -164,15 +160,6 @@
       },
       "style_classical": {
         "name": "Klangstil Klassik"
-      },
-      "earc_volume_up": {
-        "name": "Lauter (eARC)"
-      },
-      "earc_volume_down": {
-        "name": "Leiser (eARC)"
-      },
-      "earc_volume_mute": {
-        "name": "Stumm umschalten (eARC)"
       }
     }
   }

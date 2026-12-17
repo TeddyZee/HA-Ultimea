@@ -16,8 +16,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import UltimeaRuntimeData
-from .const import CONF_EARC_TV, Feature, SoundMode, Source
-from .earc import bridge_call, bridge_features
+from .const import Feature, SoundMode, Source
 from .device import UltimeaError
 from .entity import UltimeaEntity
 from .eq_style import identify_style_preset
@@ -123,7 +122,7 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     runtime: UltimeaRuntimeData = entry.runtime_data
-    async_add_entities([UltimeaMediaPlayer(runtime.device, runtime.volume_max, getattr(entry, "options", {}).get(CONF_EARC_TV))])
+    async_add_entities([UltimeaMediaPlayer(runtime.device, runtime.volume_max)])
 
 
 class UltimeaMediaPlayer(UltimeaEntity, MediaPlayerEntity):
@@ -131,25 +130,10 @@ class UltimeaMediaPlayer(UltimeaEntity, MediaPlayerEntity):
     _attr_device_class = MediaPlayerDeviceClass.SPEAKER
     _unrecorded_attributes = frozenset({"entity_picture"})
 
-    def __init__(self, device, volume_max: int | None, earc_tv: str | None = None) -> None:
+    def __init__(self, device, volume_max: int | None) -> None:
         super().__init__(device)
         self._attr_unique_id = f"{device.identity.serial or device.address}_media_player"
         self._configured_volume_max = volume_max
-        self._earc_tv = earc_tv
-
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        if self._earc_tv:
-            from homeassistant.helpers.event import async_track_state_change_event
-            from homeassistant.core import callback
-
-            @callback
-            def _tv_changed(_event) -> None:
-                self.async_write_ha_state()
-
-            self.async_on_remove(async_track_state_change_event(
-                self.hass, [self._earc_tv], _tv_changed
-            ))
 
     @property
     def _volume_max(self) -> int:
@@ -166,7 +150,7 @@ class UltimeaMediaPlayer(UltimeaEntity, MediaPlayerEntity):
 
     @property
     def supported_features(self) -> MediaPlayerEntityFeature:
-        features = bridge_features(self.device, self._earc_tv)
+        features = MediaPlayerEntityFeature(0)
         if self._can_write(Feature.POWER):
             features |= MediaPlayerEntityFeature.TURN_OFF
         if can_turn_on(self.device.identity.model, self.device.capabilities.features):
@@ -272,8 +256,6 @@ class UltimeaMediaPlayer(UltimeaEntity, MediaPlayerEntity):
                 attrs["style_preset"] = identify_style_preset(gains) or "custom"
         if self.device.transport:
             attrs["ble_transport"] = self.device.transport
-        if self._earc_tv:
-            attrs["earc_control_available"] = bool(bridge_features(self.device, self._earc_tv))
         if self.device.identity.profile:
             attrs["protocol_profile"] = self.device.identity.profile
         return attrs or None
@@ -307,9 +289,6 @@ class UltimeaMediaPlayer(UltimeaEntity, MediaPlayerEntity):
         )
 
     async def async_volume_up(self) -> None:
-        if not self._can_write(Feature.VOLUME) and self._earc_tv:
-            await bridge_call(self.device, self._earc_tv, "volume_up")
-            return
         raw = self.device.state.raw_volume
         if raw is None:
             raw = await self.device.async_refresh_volume()
@@ -319,9 +298,6 @@ class UltimeaMediaPlayer(UltimeaEntity, MediaPlayerEntity):
             await self._run(self.device.async_set_volume(raw + 1))
 
     async def async_volume_down(self) -> None:
-        if not self._can_write(Feature.VOLUME) and self._earc_tv:
-            await bridge_call(self.device, self._earc_tv, "volume_down")
-            return
         raw = self.device.state.raw_volume
         if raw is None:
             raw = await self.device.async_refresh_volume()
@@ -330,9 +306,6 @@ class UltimeaMediaPlayer(UltimeaEntity, MediaPlayerEntity):
         await self._run(self.device.async_set_volume(max(0, raw - 1)))
 
     async def async_mute_volume(self, mute: bool) -> None:
-        if not self._can_write(Feature.MUTE) and self._earc_tv:
-            await bridge_call(self.device, self._earc_tv, "volume_mute", mute)
-            return
         await self._run(self.device.async_set_mute(mute))
 
     async def async_select_source(self, source: str) -> None:

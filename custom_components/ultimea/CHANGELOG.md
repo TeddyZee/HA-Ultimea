@@ -4,6 +4,11 @@ All notable changes to this project are documented here.
 
 The project uses calendar versioning for public releases: `YYYY.MM.DD` with patch suffixes when needed.
 
+## 2026.12.17b3
+
+- Remove the optional TV-mediated control experiment. Keep the four decoded setting sensors.
+- Add narrowly scoped X40 DEBUG logging of unsolicited scalar control notifications to collect direct BLE evidence from the physical remote.
+
 ## 2026.12.17b2
 
 - Skywave X40 fork beta: expose decoded display brightness, display timeout, prompt sound and standby minutes.

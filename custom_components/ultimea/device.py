@@ -567,6 +567,18 @@ class UltimeaDevice:
         self._available = True
         changed = False
         for frame in iter_frames(bytes(payload)):
+            # Instrument only fixed-size, known scalar state notifications from
+            # this exact model when no outgoing request is pending. No addresses,
+            # identifiers, capability/authentication frames or arbitrary blobs.
+            if (
+                self._pending is None
+                and profile_for_model(self.identity.model).key == "skywave_x40"
+                and frame.group == GROUP_CONTROL
+                and frame.command in (CMD_VOLUME, CMD_MUTE, CMD_SOURCE, CMD_SOUND_MODE)
+                and len(frame.data) == 1
+            ):
+                _LOGGER.debug("X40 local control push %02x:%02x payload=%s",
+                              frame.group, frame.command, frame.data.hex())
             changed |= self._handle_frame(frame)
             self._resolve_pending(frame)
         if changed:

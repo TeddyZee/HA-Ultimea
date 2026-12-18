@@ -148,6 +148,7 @@ class SoundMode(StrEnum):
     GAME = "game"
     CUSTOM = "custom"
     STYLE = "style"
+    STANDARD = "standard"  # X40-specific; never added to the generic wire map.
 
 
 SOUND_MODE_TO_VALUE: dict[SoundMode, int] = {

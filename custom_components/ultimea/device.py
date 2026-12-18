@@ -162,16 +162,21 @@ class UltimeaDevice:
         return self._transport
 
     @property
-    def x40_trial_available(self) -> bool:
-        """Experimental controls require the exact observed live firmware."""
+    def x40_power_trial_available(self) -> bool:
+        """Power trial only on a connected exact X40 V18, even in standby."""
         return (
             profile_for_model(self.identity.model) is X40_PROFILE
             and self.identity.firmware == "V18"
             and self.identity.protocol_version == 1
             and self.transport == TRANSPORT_COMMON
             and self.connected
-            and self.state.power is True
+            and self.state.power is not None
         )
+
+    @property
+    def x40_trial_available(self) -> bool:
+        """Ordinary controls require a powered-on X40."""
+        return self.x40_power_trial_available and self.state.power is True
 
     def supports(self, feature: Feature) -> bool:
         """Return whether a feature passed profile/capability validation."""
@@ -589,7 +594,7 @@ class UltimeaDevice:
                 self._pending is None
                 and profile_for_model(self.identity.model).key == "skywave_x40"
                 and frame.group == GROUP_CONTROL
-                and frame.command in (CMD_VOLUME, CMD_MUTE, CMD_SOURCE, CMD_SOUND_MODE)
+                and frame.command in (CMD_VOLUME, CMD_MUTE, CMD_SOURCE, CMD_SOUND_MODE, CMD_POWER)
                 and len(frame.data) == 1
             ):
                 _LOGGER.debug("X40 local control push %02x:%02x payload=%s",
@@ -977,28 +982,43 @@ class UltimeaDevice:
             raise ack_error
 
     async def _async_x40_trial_write(
-        self, feature: Feature, command: int, data: bytes, timeout: float
+        self, feature: Feature, command: int, data: bytes, timeout: float,
+        *, relative_delta: int | None = None,
     ) -> None:
         """One observed candidate write, never retried, with fresh INFO verification."""
         async with self._x40_trial_lock:
             spec = X40_PROFILE.wire_spec(feature)
             allowed = X40_TRIAL_VALUES.get(feature, frozenset())
+
+            def ready() -> bool:
+                return (self.x40_power_trial_available if feature is Feature.POWER
+                        else self.x40_trial_available)
+
             if (
-                not self.x40_trial_available
+                not ready() or not self.supports(feature)
                 or spec is None or spec.read is None or spec.write is None
                 or spec.write.group != GROUP_CONTROL or spec.write.command != command
-                or len(data) != 1 or data[0] not in allowed
+                or (
+                    (len(data) != 1 or data[0] not in allowed)
+                    if relative_delta is None
+                    else feature is not Feature.VOLUME or relative_delta not in (-1, 1)
+                )
             ):
                 raise UltimeaCommandError("X40 experimental control is not available for this device or value")
             client = self._client
             with self._connection_activity():
                 current = await self.async_query(spec.read.group, spec.read.command)
                 if (
-                    not self.x40_trial_available or client is not self._client
+                    not ready() or client is not self._client
                     or len(current) != 1 or current[0] not in allowed
-                    or (feature is Feature.VOLUME and abs(current[0] - data[0]) > 1)
                 ):
-                    raise UltimeaCommandError("X40 trial requires a known current value and one-step volume changes (9–11)")
+                    raise UltimeaCommandError("X40 trial requires a known current value")
+                if relative_delta is not None:
+                    # Compute the relative target in the same transaction, not
+                    # from a possibly stale UI/cache value.
+                    data = bytes([max(min(allowed), min(max(allowed), current[0] + relative_delta))])
+                if feature is Feature.VOLUME and abs(current[0] - data[0]) > 1:
+                    raise UltimeaCommandError("X40 trial requires one-step volume changes")
                 if current == data:
                     return
                 try:
@@ -1010,11 +1030,17 @@ class UltimeaDevice:
                     # An ACK alone is not proof; a missed ACK is never retried.
                     pass
                 await asyncio.sleep(0.15)
-                if not self.x40_trial_available or client is not self._client:
+                if not ready() or client is not self._client:
                     raise UltimeaCommandError("X40 Bluetooth session changed during trial")
                 actual = await self.async_query(spec.read.group, spec.read.command)
                 if actual != data:
                     raise UltimeaCommandError("X40 trial was not confirmed by fresh Bluetooth readback")
+
+    async def async_x40_adjust_volume(self, delta: int) -> None:
+        """Apply exactly one step from an actual current volume, not UI cache."""
+        await self._async_x40_trial_write(
+            Feature.VOLUME, CMD_VOLUME, b"", 2.0, relative_delta=delta,
+        )
 
     async def async_set_volume(self, raw_volume: int) -> None:
         raw_volume = max(0, min(255, int(raw_volume)))

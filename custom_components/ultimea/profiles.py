@@ -526,35 +526,48 @@ F40_PROFILE = UltimeaModelProfile(
 # The device dispatcher guards these experimental setters at runtime.
 X40_OBSERVED_SOURCE_VALUES: Mapping[int, Source] = {
     0x10: Source.EARC,
+    0x05: Source.HDMI,
+    0x01: Source.OPTICAL,
+    0x04: Source.USB,
     0x02: Source.BLUETOOTH,
 }
+X40_MODE_VALUES: Mapping[SoundMode, int] = {
+    SoundMode.MOVIE: 1, SoundMode.MUSIC: 2, SoundMode.VOICE: 3,
+    SoundMode.STANDARD: 4, SoundMode.NIGHT: 5, SoundMode.GAME: 6,
+}
+# 100 is a conservative trial ceiling, NOT a measured maximum. Only a
+# single relative step from a fresh read is allowed; no percentage setter.
 X40_TRIAL_VALUES: Mapping[Feature, frozenset[int]] = {
-    Feature.VOLUME: frozenset({9, 10, 11}),
+    Feature.VOLUME: frozenset(range(101)),
     Feature.MUTE: frozenset({0, 1}),
-    Feature.SOURCE: frozenset({0x02, 0x10}),
-    Feature.SOUND_MODE: frozenset({1, 2}),
+    Feature.SOURCE: frozenset(X40_OBSERVED_SOURCE_VALUES),
+    Feature.SOUND_MODE: frozenset(X40_MODE_VALUES.values()),
+    Feature.POWER: frozenset({0, 1}),
 }
 X40_PROFILE = UltimeaModelProfile(
     key="skywave_x40",
     verified=False,
     wire_features={
+        Feature.POWER: FeatureWireSpec(_info(INFO_POWER), _control(CMD_POWER)),
         Feature.VOLUME: FeatureWireSpec(_info(INFO_VOLUME), _control(CMD_VOLUME)),
         Feature.MUTE: FeatureWireSpec(_info(INFO_MUTE), _control(CMD_MUTE)),
         Feature.SOURCE: FeatureWireSpec(_info(INFO_SOURCE), _control(CMD_SOURCE)),
         Feature.SOUND_MODE: FeatureWireSpec(_info(INFO_SOUND_MODE), _control(CMD_SOUND_MODE)),
     },
     source_control_values={source: value for value, source in X40_OBSERVED_SOURCE_VALUES.items()},
-    sound_mode_values={SoundMode.MOVIE: 1, SoundMode.MUSIC: 2},
-    sound_mode_read_values={value: mode for mode, value in SOUND_MODE_TO_VALUE.items()},
+    source_names={Source.HDMI: "HDMI IN"},
+    sound_mode_values=X40_MODE_VALUES,
+    sound_mode_read_values={value: mode for mode, value in X40_MODE_VALUES.items()},
     confirmed_read_features=frozenset({
         Feature.POWER, Feature.MUTE, Feature.VOLUME, Feature.SOURCE,
         Feature.SOUND_MODE, Feature.BRIGHTNESS, Feature.SCREEN_TIMEOUT,
         Feature.PROMPT_SOUND, Feature.AUTO_STANDBY,
     }),
     observed_state_sensors=True,
+    poll_observed_state=True,  # refresh mode following remote standby/wake
     source_info_values=X40_OBSERVED_SOURCE_VALUES,
     source_push_values=X40_OBSERVED_SOURCE_VALUES,
-    power_on_supported=False,
+    power_on_supported=True,
     power_off_disconnect_fallback=False,
 )
 
@@ -678,7 +691,7 @@ def sound_modes_for_model(model: str | None) -> tuple[SoundMode, ...]:
     profile = profile_for_model(model)
     if profile.sound_mode_values:
         return tuple(profile.sound_mode_values)
-    return tuple(mode for mode in SoundMode if mode not in (SoundMode.CUSTOM, SoundMode.STYLE))
+    return tuple(mode for mode in SOUND_MODE_TO_VALUE if mode not in (SoundMode.CUSTOM, SoundMode.STYLE))
 
 
 def can_write_feature(

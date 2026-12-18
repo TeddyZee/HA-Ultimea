@@ -45,6 +45,7 @@ SOUND_MODE_NAMES = {
     SoundMode.MUSIC: "Music",
     SoundMode.VOICE: "Voice",
     SoundMode.SPORT: "Sport",
+    SoundMode.STANDARD: "Standard",
     SoundMode.NIGHT: "Night",
     SoundMode.GAME: "Game",
     SoundMode.CUSTOM: "Custom EQ",
@@ -73,6 +74,7 @@ EQ_BADGES = {
     SoundMode.MUSIC: "MUS",
     SoundMode.VOICE: "VOX",
     SoundMode.SPORT: "SPT",
+    SoundMode.STANDARD: "STD",
     SoundMode.NIGHT: "NGT",
     SoundMode.GAME: "GAME",
     SoundMode.CUSTOM: "EQ",
@@ -83,6 +85,7 @@ EQ_ACCENTS = {
     SoundMode.MUSIC: "#7e57c2",
     SoundMode.VOICE: "#26c6da",
     SoundMode.SPORT: "#66bb6a",
+    SoundMode.STANDARD: "#78909c",
     SoundMode.NIGHT: "#5c6bc0",
     SoundMode.GAME: "#ffa726",
     SoundMode.CUSTOM: "#00acc1",
@@ -148,8 +151,11 @@ class UltimeaMediaPlayer(UltimeaEntity, MediaPlayerEntity):
         return profile_for_model(self.device.identity.model) is X40_PROFILE
 
     def _can_write(self, feature: Feature) -> bool:
-        if self._is_x40 and not self.device.x40_trial_available:
-            return False
+        if self._is_x40:
+            ready = (self.device.x40_power_trial_available if feature is Feature.POWER
+                     else self.device.x40_trial_available)
+            if not ready:
+                return False
         return can_write_feature(
             self.device.identity.model,
             feature,
@@ -161,7 +167,8 @@ class UltimeaMediaPlayer(UltimeaEntity, MediaPlayerEntity):
         features = MediaPlayerEntityFeature(0)
         if self._can_write(Feature.POWER):
             features |= MediaPlayerEntityFeature.TURN_OFF
-        if can_turn_on(self.device.identity.model, self.device.capabilities.features):
+        if (can_turn_on(self.device.identity.model, self.device.capabilities.features)
+                and (not self._is_x40 or self.device.x40_power_trial_available)):
             features |= MediaPlayerEntityFeature.TURN_ON
         if self._can_write(Feature.VOLUME):
             features |= MediaPlayerEntityFeature.VOLUME_STEP
@@ -293,7 +300,7 @@ class UltimeaMediaPlayer(UltimeaEntity, MediaPlayerEntity):
 
     async def async_set_volume_level(self, volume: float) -> None:
         if self._is_x40:
-            raise HomeAssistantError("X40 trial supports only one-step volume changes (raw 9–11)")
+            raise HomeAssistantError("X40 trial supports only one-step volume changes; maximum is not measured")
         await self._run(
             self.device.async_set_volume(
                 round(max(0.0, min(1.0, volume)) * self._volume_max)
@@ -301,6 +308,9 @@ class UltimeaMediaPlayer(UltimeaEntity, MediaPlayerEntity):
         )
 
     async def async_volume_up(self) -> None:
+        if self._is_x40:
+            await self._run(self.device.async_x40_adjust_volume(1))
+            return
         raw = self.device.state.raw_volume
         if raw is None:
             raw = await self.device.async_refresh_volume()
@@ -310,6 +320,9 @@ class UltimeaMediaPlayer(UltimeaEntity, MediaPlayerEntity):
             await self._run(self.device.async_set_volume(raw + 1))
 
     async def async_volume_down(self) -> None:
+        if self._is_x40:
+            await self._run(self.device.async_x40_adjust_volume(-1))
+            return
         raw = self.device.state.raw_volume
         if raw is None:
             raw = await self.device.async_refresh_volume()

@@ -408,3 +408,18 @@ read before and after each single attempt. Volume is restricted to
 one step within raw 9–11; no percentage slider or assumed max is added.
 Unknown current values, missing/mismatched readback and unobserved values
 are rejected. This is not a hardware-verified write profile.
+
+
+### X40 V18 second local trial (fork beta 2026.12.18b3)
+
+Owner-confirmed remote cycle: 02:04 02 Music, 03 Voice, 06 Game, 05 Night,
+04 Standard, 01 Cinema/Movie. 02:02 05 HDMI IN, 01 Optical, 04 USB, 02
+Bluetooth, 10 eARC. The owner also switched off and on, which produced
+observed HA power transitions (the power frame itself was not logged in
+b2). Add the common power candidate 02:09 with a matching fresh 01:0D
+read before and after the write; only on the same connected X40 V18 BLE
+session, and never retry or fake success when the unit disconnects.
+Relative volume is expanded to one step from fresh state, bounded at 0–100
+as a trial ceiling; this is not a measured device maximum. No percentage
+slider or power-on via another device. All newly enabled operations still
+require hardware validation.

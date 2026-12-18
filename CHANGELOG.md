@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 The project uses calendar versioning for public releases: `YYYY.MM.DD` with patch suffixes when needed.
 
+## 2026.12.18b3
+
+- X40 V18: all six owner-labelled sound modes (04 is Standard, not Sport) and five inputs (including HDMI IN, Optical and USB). No AUX or custom EQ.
+- Extend relative volume to the bounded raw 0–100 test ceiling, still one step only with fresh readback; actual maximum is not yet measured.
+- Add an experimental direct power toggle, only on the exact live BLE session; fails closed if standby disconnects or fresh INFO does not confirm it. Read-only diagnostics remain independent.
+
 ## 2026.12.18b2
 
 - X40 V18 experimental direct BLE controls based on labelled local remote notifications: single-step volume (raw 9–11), mute, eARC/Bluetooth, Movie/Music. Each trial requires a live connection, known current value and fresh INFO readback; never retries a write. These are candidates, not verified official-app SET captures.

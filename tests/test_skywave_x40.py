@@ -18,6 +18,8 @@ EVIDENCE = json.loads(
 )
 
 
+REMOTE = json.loads((Path(__file__).parent / "fixtures/skywave_x40_v18_remote_cycle.json").read_text())
+
 def test_x40_profile_is_exact_and_experimental():
     model = EVIDENCE["model"]
     profile = p.profile_for_model(model)
@@ -26,23 +28,28 @@ def test_x40_profile_is_exact_and_experimental():
     assert p.profile_for_model("Skywave F40") is not profile
     assert p.profile_for_model("Skywave X40 Pro") is p.GENERIC_COMMON_PROFILE
     assert not profile.verified
-    assert set(profile.wire_features) == {c.Feature.VOLUME, c.Feature.MUTE, c.Feature.SOURCE, c.Feature.SOUND_MODE}
+    assert set(profile.wire_features) == {c.Feature.VOLUME, c.Feature.MUTE, c.Feature.SOURCE, c.Feature.SOUND_MODE, c.Feature.POWER}
     assert not profile.verified_features
     assert p.writable_features_for_model(model, list(c.Feature)) == set(profile.wire_features)
-    assert not p.can_turn_on(model, list(c.Feature))
-    assert p.source_options_for_model(model) == ("eARC", "Bluetooth")
+    assert p.can_turn_on(model, list(c.Feature))
+    assert p.source_options_for_model(model) == ("eARC", "HDMI IN", "Optical", "Bluetooth", "USB")
     assert not profile.power_off_disconnect_fallback
     assert {f.value for f in profile.confirmed_read_features} == set(EVIDENCE["readable_features"])
 
 
 def test_x40_only_observed_source_candidates():
     model = EVIDENCE["model"]
-    observed = {int(raw): c.Source(source) for raw, source in EVIDENCE["observed_sources"].items()}
+    observed = {int(raw): c.Source(source) for raw, source in REMOTE["observed_sources"].items()}
     for raw in range(256):
         assert p.decode_source_value(model, raw, info=True) is observed.get(raw)
         assert p.decode_source_value(model, raw, info=False) is observed.get(raw)
     for source in c.Source:
         assert p.source_value_for_model(model, source) == next((raw for raw, value in observed.items() if value is source), None)
+    for raw, mode in REMOTE["observed_modes"].items():
+        assert p.decode_sound_mode_value(model, int(raw)) is c.SoundMode(mode)
+        assert p.sound_mode_value_for_model(model, c.SoundMode(mode)) == int(raw)
+    assert p.sound_mode_value_for_model(model, c.SoundMode.SPORT) is None
+    assert p.sound_mode_value_for_model("Skywave F40", c.SoundMode.STANDARD) is None
 
 
 def test_x40_status_entities_and_unknown_source_readback(code):
@@ -154,7 +161,7 @@ def test_x40_trial_requires_fresh_readback_and_never_retries(code):
         dev._async_request = AsyncMock()
         player = code.media_player.UltimeaMediaPlayer(dev, 100)
         flags = code.media_player.MediaPlayerEntityFeature
-        assert player.supported_features == (flags.VOLUME_STEP | flags.VOLUME_MUTE | flags.SELECT_SOURCE | flags.SELECT_SOUND_MODE)
+        assert player.supported_features == (flags.VOLUME_STEP | flags.VOLUME_MUTE | flags.SELECT_SOURCE | flags.SELECT_SOUND_MODE | flags.TURN_ON | flags.TURN_OFF)
         await dev.async_set_volume(10)
         dev._async_request.assert_awaited_once_with(2, c.CMD_VOLUME, b"\x0a", expected_data=b"\x0a", timeout=2.0)
         assert dev.async_query.await_count == 2
@@ -163,6 +170,10 @@ def test_x40_trial_requires_fresh_readback_and_never_retries(code):
             (dev.async_set_mute, True, b"\x01", b"\x00", c.CMD_MUTE),
             (dev.async_set_source, c.Source.BLUETOOTH, b"\x10", b"\x02", c.CMD_SOURCE),
             (dev.async_set_sound_mode, c.SoundMode.MUSIC, b"\x01", b"\x02", c.CMD_SOUND_MODE),
+            (dev.async_set_sound_mode, c.SoundMode.STANDARD, b"\x01", b"\x04", c.CMD_SOUND_MODE),
+            (dev.async_set_source, c.Source.HDMI, b"\x10", b"\x05", c.CMD_SOURCE),
+            (dev.async_set_source, c.Source.OPTICAL, b"\x10", b"\x01", c.CMD_SOURCE),
+            (dev.async_set_source, c.Source.USB, b"\x10", b"\x04", c.CMD_SOURCE),
         ):
             dev.async_query.reset_mock()
             dev.async_query.side_effect = [current, expected]
@@ -181,10 +192,26 @@ def test_x40_trial_requires_fresh_readback_and_never_retries(code):
         dev.async_query.side_effect = [b"\x0b"]
         with pytest.raises(code.device.UltimeaCommandError):
             await dev.async_set_volume(9)
-        for val in (0, 100):
+        for val in (101, 255):
             with pytest.raises(code.device.UltimeaCommandError):
                 await dev.async_set_volume(val)
         dev._async_request.assert_not_awaited()
+        # A step at raw 6 succeeds without relying on the cached volume.
+        dev.async_query.side_effect = [b"\x06", b"\x07"]
+        await dev.async_x40_adjust_volume(1)
+        dev._async_request.assert_awaited_once_with(2, c.CMD_VOLUME, b"\x07", expected_data=b"\x07", timeout=2.0)
+        dev._async_request.reset_mock()
+        # Power uses its own live-connection guard, also in standby.
+        dev.async_query.side_effect = [b"\x01", b"\x00"]
+        await dev._async_x40_trial_write(c.Feature.POWER, c.CMD_POWER, b"\x00", 3.0)
+        dev._async_request.assert_awaited_once_with(2, c.CMD_POWER, b"\x00", expected_data=b"\x00", timeout=3.0)
+        dev._async_request.reset_mock()
+        dev.state.power = False
+        assert player.supported_features == (flags.TURN_ON | flags.TURN_OFF)
+        dev.async_query.side_effect = [b"\x00", b"\x01"]
+        await dev._async_x40_trial_write(c.Feature.POWER, c.CMD_POWER, b"\x01", 3.0)
+        dev._async_request.assert_awaited_once_with(2, c.CMD_POWER, b"\x01", expected_data=b"\x01", timeout=3.0)
+        dev._async_request.reset_mock()
         dev.identity.firmware = "V19"
         with pytest.raises(code.device.UltimeaCommandError):
             await dev.async_set_mute(True)

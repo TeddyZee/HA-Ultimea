@@ -21,6 +21,8 @@ from .device import UltimeaError
 from .entity import UltimeaEntity
 from .eq_style import identify_style_preset
 from .profiles import (
+    X40_PROFILE,
+    profile_for_model,
     can_turn_on,
     can_write_feature,
     source_for_name_for_model,
@@ -141,7 +143,13 @@ class UltimeaMediaPlayer(UltimeaEntity, MediaPlayerEntity):
         value = self._configured_volume_max
         return max(1, value if value is not None else default_volume_max_for_model(self.device.identity.model))
 
+    @property
+    def _is_x40(self) -> bool:
+        return profile_for_model(self.device.identity.model) is X40_PROFILE
+
     def _can_write(self, feature: Feature) -> bool:
+        if self._is_x40 and not self.device.x40_trial_available:
+            return False
         return can_write_feature(
             self.device.identity.model,
             feature,
@@ -156,7 +164,9 @@ class UltimeaMediaPlayer(UltimeaEntity, MediaPlayerEntity):
         if can_turn_on(self.device.identity.model, self.device.capabilities.features):
             features |= MediaPlayerEntityFeature.TURN_ON
         if self._can_write(Feature.VOLUME):
-            features |= MediaPlayerEntityFeature.VOLUME_SET | MediaPlayerEntityFeature.VOLUME_STEP
+            features |= MediaPlayerEntityFeature.VOLUME_STEP
+            if not self._is_x40:
+                features |= MediaPlayerEntityFeature.VOLUME_SET
         if self._can_write(Feature.MUTE):
             features |= MediaPlayerEntityFeature.VOLUME_MUTE
         if self._can_write(Feature.SOURCE):
@@ -282,6 +292,8 @@ class UltimeaMediaPlayer(UltimeaEntity, MediaPlayerEntity):
         await self._run(self.device.async_set_power(False))
 
     async def async_set_volume_level(self, volume: float) -> None:
+        if self._is_x40:
+            raise HomeAssistantError("X40 trial supports only one-step volume changes (raw 9–11)")
         await self._run(
             self.device.async_set_volume(
                 round(max(0.0, min(1.0, volume)) * self._volume_max)

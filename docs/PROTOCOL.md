@@ -299,7 +299,7 @@ The [V17 diagnostic](https://github.com/Chreece/HA-Ultimea/issues/46#issuecommen
 
 The owner connected the X40 (not F40) with the common `8D11/8D22` transport and protocol v1. The decoded diagnostic reported power, mute, volume (raw 11), sound mode (raw 1), display brightness, screen timeout, prompt sound and standby time. In live testing the owner selected eARC (`raw_source=0x10`, 16) and Bluetooth (`raw_source=0x02`, 2). The evidence fixture records decoded diagnostic values and owner-confirmed input selections, **not** captured official-app writes or confirmed command-group differences. Only these observed source values are decoded; unknown source values clear the displayed input. The readback mapping is deliberately separate from outgoing CONTROL source values.
 
-No X40-specific write bytes or volume maximum have been verified. This profile exposes read-only status sensors (raw volume without an assumed percentage unit, input, sound mode, mute, display brightness, display timeout, prompt sound and standby minutes), retains the existing common sound-mode decoder, and enables no SET commands, wake, EQ, or X-Upmix. The F40 profile is not inherited. Keep other input mappings and writes disabled until labelled device evidence is available. See [issue #54](https://github.com/Chreece/HA-Ultimea/issues/54) and [BLE capture instructions](BLE_CAPTURE.md).
+No X40-specific write bytes or volume maximum have been verified. This profile exposes read-only status sensors (raw volume without an assumed percentage unit, input, sound mode, mute, display brightness, display timeout, prompt sound and standby minutes), retains the existing common sound-mode decoder, and originally enabled no SET commands, wake, EQ, or X-Upmix. The F40 profile is not inherited. Keep other input mappings and writes disabled until labelled device evidence is available. See [issue #54](https://github.com/Chreece/HA-Ultimea/issues/54) and [BLE capture instructions](BLE_CAPTURE.md).
 
 ## Skywave F40 (issue #47)
 
@@ -393,4 +393,18 @@ Debug logging records only unsolicited, single-byte volume, mute, source
 and sound-mode CONTROL notifications on the exact X40 model. This allows
 labelled physical-remote A/B/A observations before a limited direct BLE
 write trial. Notifications are evidence for state reporting, not proof of
-an outgoing setter. No TV proxy or unverified BLE writes are enabled.
+an outgoing setter. No TV proxy or unverified BLE writes were enabled in that beta.
+
+
+### X40 V18 limited direct trial (fork beta 2026.12.18b2)
+
+Labelled physical remote notifications: 02:03 volume 09/0A/0B,
+02:0A mute 00 and unmute 01, 02:02 Bluetooth 02 and eARC 10,
+02:04 Music 02 and Movie 01. Other mode values were not labelled.
+These are device-to-host notifications, not a capture of host-to-device
+SETs. The trial uses only these four candidate IDs, exact X40 V18,
+common transport and protocol v1, live power/connection, and an INFO
+read before and after each single attempt. Volume is restricted to
+one step within raw 9–11; no percentage slider or assumed max is added.
+Unknown current values, missing/mismatched readback and unobserved values
+are rejected. This is not a hardware-verified write profile.

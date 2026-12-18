@@ -522,14 +522,30 @@ F40_PROFILE = UltimeaModelProfile(
 
 # Issue #54: X40 V18 reports common v1 state data. The owner confirmed
 # the selected eARC and Bluetooth inputs against these raw status values.
-# No X40 CONTROL/SET frame has been captured: do not inherit F40 setters.
+# Remote CONTROL notifications establish candidate IDs, not outgoing SETs.
+# The device dispatcher guards these experimental setters at runtime.
 X40_OBSERVED_SOURCE_VALUES: Mapping[int, Source] = {
     0x10: Source.EARC,
     0x02: Source.BLUETOOTH,
 }
+X40_TRIAL_VALUES: Mapping[Feature, frozenset[int]] = {
+    Feature.VOLUME: frozenset({9, 10, 11}),
+    Feature.MUTE: frozenset({0, 1}),
+    Feature.SOURCE: frozenset({0x02, 0x10}),
+    Feature.SOUND_MODE: frozenset({1, 2}),
+}
 X40_PROFILE = UltimeaModelProfile(
     key="skywave_x40",
     verified=False,
+    wire_features={
+        Feature.VOLUME: FeatureWireSpec(_info(INFO_VOLUME), _control(CMD_VOLUME)),
+        Feature.MUTE: FeatureWireSpec(_info(INFO_MUTE), _control(CMD_MUTE)),
+        Feature.SOURCE: FeatureWireSpec(_info(INFO_SOURCE), _control(CMD_SOURCE)),
+        Feature.SOUND_MODE: FeatureWireSpec(_info(INFO_SOUND_MODE), _control(CMD_SOUND_MODE)),
+    },
+    source_control_values={source: value for value, source in X40_OBSERVED_SOURCE_VALUES.items()},
+    sound_mode_values={SoundMode.MOVIE: 1, SoundMode.MUSIC: 2},
+    sound_mode_read_values={value: mode for mode, value in SOUND_MODE_TO_VALUE.items()},
     confirmed_read_features=frozenset({
         Feature.POWER, Feature.MUTE, Feature.VOLUME, Feature.SOURCE,
         Feature.SOUND_MODE, Feature.BRIGHTNESS, Feature.SCREEN_TIMEOUT,

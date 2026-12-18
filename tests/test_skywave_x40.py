@@ -1,4 +1,4 @@
-"""Owner-confirmed X40 status evidence; never authorize guessed writes."""
+"""X40 remote evidence and strictly bounded experimental write tests."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ EVIDENCE = json.loads(
 )
 
 
-def test_x40_profile_is_exact_and_readonly():
+def test_x40_profile_is_exact_and_experimental():
     model = EVIDENCE["model"]
     profile = p.profile_for_model(model)
     assert profile.key == "skywave_x40"
@@ -26,23 +26,23 @@ def test_x40_profile_is_exact_and_readonly():
     assert p.profile_for_model("Skywave F40") is not profile
     assert p.profile_for_model("Skywave X40 Pro") is p.GENERIC_COMMON_PROFILE
     assert not profile.verified
-    assert not profile.wire_features
+    assert set(profile.wire_features) == {c.Feature.VOLUME, c.Feature.MUTE, c.Feature.SOURCE, c.Feature.SOUND_MODE}
     assert not profile.verified_features
-    assert not p.writable_features_for_model(model, list(c.Feature))
+    assert p.writable_features_for_model(model, list(c.Feature)) == set(profile.wire_features)
     assert not p.can_turn_on(model, list(c.Feature))
-    assert not p.source_options_for_model(model)
+    assert p.source_options_for_model(model) == ("eARC", "Bluetooth")
     assert not profile.power_off_disconnect_fallback
     assert {f.value for f in profile.confirmed_read_features} == set(EVIDENCE["readable_features"])
 
 
-def test_x40_status_values_never_become_source_writes():
+def test_x40_only_observed_source_candidates():
     model = EVIDENCE["model"]
     observed = {int(raw): c.Source(source) for raw, source in EVIDENCE["observed_sources"].items()}
     for raw in range(256):
         assert p.decode_source_value(model, raw, info=True) is observed.get(raw)
         assert p.decode_source_value(model, raw, info=False) is observed.get(raw)
     for source in c.Source:
-        assert p.source_value_for_model(model, source) is None
+        assert p.source_value_for_model(model, source) == next((raw for raw, value in observed.items() if value is source), None)
 
 
 def test_x40_status_entities_and_unknown_source_readback(code):
@@ -140,3 +140,55 @@ def test_x40_local_remote_capture_is_sanitized_and_read_only(code):
         peer.rx(c.GROUP_CONTROL, c.CMD_VOLUME, b"\x01\x02")
         log.assert_not_called()
         assert not peer.trace
+
+def test_x40_trial_requires_fresh_readback_and_never_retries(code):
+    from unittest.mock import AsyncMock
+
+    async def run():
+        dev, peer = device_with_peer(code, model=EVIDENCE["model"])
+        c = code.const
+        dev.identity.firmware = "V18"
+        dev.identity.protocol_version = 1
+        assert dev.x40_trial_available
+        dev.async_query = AsyncMock(side_effect=[b"\x0b", b"\x0a"])
+        dev._async_request = AsyncMock()
+        player = code.media_player.UltimeaMediaPlayer(dev, 100)
+        flags = code.media_player.MediaPlayerEntityFeature
+        assert player.supported_features == (flags.VOLUME_STEP | flags.VOLUME_MUTE | flags.SELECT_SOURCE | flags.SELECT_SOUND_MODE)
+        await dev.async_set_volume(10)
+        dev._async_request.assert_awaited_once_with(2, c.CMD_VOLUME, b"\x0a", expected_data=b"\x0a", timeout=2.0)
+        assert dev.async_query.await_count == 2
+
+        for method, argument, current, expected, command in (
+            (dev.async_set_mute, True, b"\x01", b"\x00", c.CMD_MUTE),
+            (dev.async_set_source, c.Source.BLUETOOTH, b"\x10", b"\x02", c.CMD_SOURCE),
+            (dev.async_set_sound_mode, c.SoundMode.MUSIC, b"\x01", b"\x02", c.CMD_SOUND_MODE),
+        ):
+            dev.async_query.reset_mock()
+            dev.async_query.side_effect = [current, expected]
+            dev._async_request.reset_mock()
+            await method(argument)
+            dev._async_request.assert_awaited_once_with(2, command, expected, expected_data=expected, timeout=2.0)
+            assert dev.async_query.await_count == 2
+
+        dev.async_query.side_effect = [b"\x0b", b"\x0b"]
+        dev._async_request.reset_mock()
+        with pytest.raises(code.device.UltimeaCommandError):
+            await dev.async_set_volume(10)
+        assert dev._async_request.await_count == 1
+
+        dev._async_request.reset_mock()
+        dev.async_query.side_effect = [b"\x0b"]
+        with pytest.raises(code.device.UltimeaCommandError):
+            await dev.async_set_volume(9)
+        for val in (0, 100):
+            with pytest.raises(code.device.UltimeaCommandError):
+                await dev.async_set_volume(val)
+        dev._async_request.assert_not_awaited()
+        dev.identity.firmware = "V19"
+        with pytest.raises(code.device.UltimeaCommandError):
+            await dev.async_set_mute(True)
+        dev._async_request.assert_not_awaited()
+        assert player.supported_features == 0
+
+    asyncio.run(run())

@@ -63,6 +63,8 @@ from .const import (
 )
 from .models import UltimeaCapabilities, UltimeaIdentity, UltimeaState
 from .profiles import (
+    X40_PROFILE,
+    X40_TRIAL_VALUES,
     can_turn_on,
     can_write_feature,
     decode_sound_mode_value,
@@ -126,6 +128,7 @@ class UltimeaDevice:
         self._connection_lock = asyncio.Lock()
         self._command_lock = asyncio.Lock()
         self._refresh_lock = asyncio.Lock()
+        self._x40_trial_lock = asyncio.Lock()
         self._listeners: set[Callable[[], None]] = set()
         self._pending: tuple[int, int, bytes | None, asyncio.Future[UltimeaFrame]] | None = None
         self._disconnect_task: asyncio.Task[None] | None = None
@@ -157,6 +160,18 @@ class UltimeaDevice:
     def transport(self) -> str | None:
         """Return the APK common/custom transport selected for this device."""
         return self._transport
+
+    @property
+    def x40_trial_available(self) -> bool:
+        """Experimental controls require the exact observed live firmware."""
+        return (
+            profile_for_model(self.identity.model) is X40_PROFILE
+            and self.identity.firmware == "V18"
+            and self.identity.protocol_version == 1
+            and self.transport == TRANSPORT_COMMON
+            and self.connected
+            and self.state.power is True
+        )
 
     def supports(self, feature: Feature) -> bool:
         """Return whether a feature passed profile/capability validation."""
@@ -933,6 +948,9 @@ class UltimeaDevice:
             raise UltimeaCommandError(
                 f"{feature.value.replace('_', ' ')} write is not verified for this ULTIMEA model"
             )
+        if profile_for_model(self.identity.model) is X40_PROFILE:
+            await self._async_x40_trial_write(feature, command, data, timeout)
+            return
         try:
             await self._async_request(
                 GROUP_CONTROL,
@@ -957,6 +975,46 @@ class UltimeaDevice:
             if is_expected():
                 return
             raise ack_error
+
+    async def _async_x40_trial_write(
+        self, feature: Feature, command: int, data: bytes, timeout: float
+    ) -> None:
+        """One observed candidate write, never retried, with fresh INFO verification."""
+        async with self._x40_trial_lock:
+            spec = X40_PROFILE.wire_spec(feature)
+            allowed = X40_TRIAL_VALUES.get(feature, frozenset())
+            if (
+                not self.x40_trial_available
+                or spec is None or spec.read is None or spec.write is None
+                or spec.write.group != GROUP_CONTROL or spec.write.command != command
+                or len(data) != 1 or data[0] not in allowed
+            ):
+                raise UltimeaCommandError("X40 experimental control is not available for this device or value")
+            client = self._client
+            with self._connection_activity():
+                current = await self.async_query(spec.read.group, spec.read.command)
+                if (
+                    not self.x40_trial_available or client is not self._client
+                    or len(current) != 1 or current[0] not in allowed
+                    or (feature is Feature.VOLUME and abs(current[0] - data[0]) > 1)
+                ):
+                    raise UltimeaCommandError("X40 trial requires a known current value and one-step volume changes (9–11)")
+                if current == data:
+                    return
+                try:
+                    await self._async_request(
+                        GROUP_CONTROL, command, data,
+                        expected_data=data, timeout=timeout,
+                    )
+                except UltimeaCommandError:
+                    # An ACK alone is not proof; a missed ACK is never retried.
+                    pass
+                await asyncio.sleep(0.15)
+                if not self.x40_trial_available or client is not self._client:
+                    raise UltimeaCommandError("X40 Bluetooth session changed during trial")
+                actual = await self.async_query(spec.read.group, spec.read.command)
+                if actual != data:
+                    raise UltimeaCommandError("X40 trial was not confirmed by fresh Bluetooth readback")
 
     async def async_set_volume(self, raw_volume: int) -> None:
         raw_volume = max(0, min(255, int(raw_volume)))

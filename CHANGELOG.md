@@ -4,6 +4,11 @@ All notable changes to this project are documented here.
 
 The project uses calendar versioning for public releases: `YYYY.MM.DD` with patch suffixes when needed.
 
+## 2026.12.18b2
+
+- X40 V18 experimental direct BLE controls based on labelled local remote notifications: single-step volume (raw 9–11), mute, eARC/Bluetooth, Movie/Music. Each trial requires a live connection, known current value and fresh INFO readback; never retries a write. These are candidates, not verified official-app SET captures.
+- No TV proxy, power, EQ, or other new writes.
+
 ## 2026.12.17b3
 
 - Remove the optional TV-mediated control experiment. Keep the four decoded setting sensors.

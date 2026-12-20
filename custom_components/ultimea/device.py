@@ -1019,20 +1019,35 @@ class UltimeaDevice:
                     data = bytes([max(min(allowed), min(max(allowed), current[0] + relative_delta))])
                 if feature is Feature.VOLUME and abs(current[0] - data[0]) > 1:
                     raise UltimeaCommandError("X40 trial requires one-step volume changes")
-                if current == data:
+                # Temporary X40 V18 mute-only capture. Never log identifiers,
+                # capability/authentication data, arbitrary frames or other devices.
+                capture_mute = feature is Feature.MUTE
+                if current == data and not capture_mute:
                     return
+                if capture_mute:
+                    # The INFO and CONTROL polarities are not independently proven.
+                    # Force exactly one labelled test SET even if raw bytes match.
+                    _LOGGER.debug(
+                        "X40 mute trial BEFORE INFO 01:0e=%s; SET 02:0a=%s",
+                        current.hex(), data.hex(),
+                    )
                 try:
                     await self._async_request(
                         GROUP_CONTROL, command, data,
                         expected_data=data, timeout=timeout,
                     )
+                    if capture_mute:
+                        _LOGGER.debug("X40 mute trial SET echo matched %s", data.hex())
                 except UltimeaCommandError:
                     # An ACK alone is not proof; a missed ACK is never retried.
-                    pass
+                    if capture_mute:
+                        _LOGGER.debug("X40 mute trial SET echo not confirmed; querying INFO once")
                 await asyncio.sleep(0.15)
                 if not ready() or client is not self._client:
                     raise UltimeaCommandError("X40 Bluetooth session changed during trial")
                 actual = await self.async_query(spec.read.group, spec.read.command)
+                if capture_mute:
+                    _LOGGER.debug("X40 mute trial AFTER INFO 01:0e=%s", actual.hex())
                 if actual != data:
                     raise UltimeaCommandError("X40 trial was not confirmed by fresh Bluetooth readback")
 
